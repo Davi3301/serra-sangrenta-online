@@ -15,10 +15,10 @@ import { U3, Grama, Ar, Acabamento, setGlowK } from './visual.js';
 
 // ---------------- qualidade ----------------
 const LV = [
-  { n: 'Baixa', d: 'Para PC fraco: resolução menor, visão curta, sem sombras, sem grama e sem filtro na imagem.', pr: .62, view: 46, near: 22, actors: 38, shadows: 0, lights: 2, grass: 0, grassR: 0, grassN: 0, post: 0, aa: false, budget: 3 },
-  { n: 'Média', d: 'Sombras do sol, grama de verdade perto de você e o filtro sombrio da imagem.', pr: .85, view: 72, near: 30, actors: 52, shadows: 1, lights: 4, grass: 16000, grassR: 11, grassN: 13, post: 1, aa: false, budget: 4 },
-  { n: 'Alta', d: 'Sombras finas, grama densa, brilho no fogo, nas fendas e nos olhos, e mais luzes. Para PC bom.', pr: 1, view: 100, near: 38, actors: 70, shadows: 2, lights: 6, grass: 40000, grassR: 16, grassN: 19, post: 2, aa: true, budget: 5 },
-  { n: 'Ultra', d: 'Tudo no máximo: sombras em alta definição, campo de grama, visão bem longe e resolução cheia. Para PC forte.', pr: 1.5, view: 140, near: 50, actors: 95, shadows: 3, lights: 8, grass: 80000, grassR: 22, grassN: 26, post: 2, aa: true, budget: 6 },
+  { n: 'Baixa', d: 'Para PC fraco: resolução menor, visão curta, sem sombras, sem grama e sem filtro na imagem.', ao: 0, pr: .62, view: 46, near: 22, actors: 38, shadows: 0, lights: 2, grass: 0, grassR: 0, grassN: 0, post: 0, aa: false, budget: 3 },
+  { n: 'Média', d: 'Sombras do sol, grama, flores e samambaias perto de você, bordas suaves e o filtro sombrio da imagem.', ao: 0, pr: .85, view: 72, near: 30, actors: 52, shadows: 1, lights: 4, grass: 16000, grassR: 11, grassN: 13, post: 1, aa: false, budget: 4 },
+  { n: 'Alta', d: 'Sombras finas, sombra de contato nos cantos, raios de sol, grama densa, brilho no fogo e nos olhos. Para PC bom.', ao: 1, pr: 1, view: 100, near: 38, actors: 70, shadows: 2, lights: 6, grass: 40000, grassR: 16, grassN: 19, post: 2, aa: true, budget: 5 },
+  { n: 'Ultra', d: 'Tudo no máximo: sombra de contato caprichada, sombras em alta definição, campo de grama, visão bem longe. Para PC forte.', ao: 2, pr: 1.5, view: 140, near: 50, actors: 95, shadows: 3, lights: 8, grass: 80000, grassR: 22, grassN: 26, post: 2, aa: true, budget: 6 },
 ];
 const SHQ = [null, { size: 1024, r: 18 }, { size: 2048, r: 28 }, { size: 4096, r: 36 }];
 if (SET.q3 === undefined) SET.q3 = 'auto'; if (SET.fov3 === undefined) SET.fov3 = 75; if (SET.sens3 === undefined) SET.sens3 = 1; if (SET.q3auto === undefined) SET.q3auto = 1;
@@ -120,7 +120,8 @@ document.addEventListener('mousemove', e => {
   if (locked) return turn(dx, dy);
   if (canLook()) turn(dx, dy); // mouse solto: a câmera segue o mouse
 });
-document.addEventListener('mouseleave', () => { curIn = false; });
+addEventListener('mouseout', e => { if (!e.relatedTarget) curIn = false; }); // o mouse saiu da janela: para de virar na borda
+document.addEventListener('visibilitychange', () => { if (document.hidden) curIn = false; });
 // mouse solto encostado na borda da tela: continua virando (dá para dar a volta inteira)
 function edgeTurn(dt) {
   if (locked || !curIn || !canLook() || curX < 0) return; const w = innerWidth, m = Math.max(30, w * .05);
@@ -217,6 +218,11 @@ function lighting(dt, X, Z) {
   U3.uSky.value.copy(skyU.hor.value).lerp(CF.copy(skyU.cloudCol.value), .3); U3.uWind.value = 1 + rain * 1.2 + dusk * .3;
   // neblina pesada: o vale some no cinza de dia e no preto à noite
   let far = Q.view * (.66 - dk * .4), near = far * .1; if (mist) { far = lerp(far, 14, mist); near = 0; } else if (rain) far *= 1 - .4 * rain;
+  if (acab.shafts) {
+    camera.updateMatrixWorld(); VT.copy(sdir).multiplyScalar(30).add(camera.position).project(camera);
+    const edge = 1 - clamp((Math.max(Math.abs(VT.x), Math.abs(VT.y)) - .75) / .9, 0, 1), on = VT.z < 1 && edge > 0 && (G.state === 'play' || G.state === 'title');
+    acab.setSun((VT.x + 1) / 2, (VT.y + 1) / 2, on ? (isDay ? .55 + dusk * 1.2 : .3) * (1 - rain * .8) * (1 - indoorK) * edge : 0, CF.copy(sun.color));
+  }
   scene.fog.near = near; scene.fog.far = Math.max(11, far); scene.fog.color.copy(skyU.hor.value).lerp(CH2.set(mist && dk < .5 ? '#9aa09e' : '#000000'), mist ? mist * .5 : .08);
   // luz da mão: tocha, sinalizador, clarão do tiro
   const it = G.state === 'play' && !P.driving ? curItem() : null; let tl = 0;
@@ -246,7 +252,7 @@ function placeCamera(dt) {
   if (G.state === 'title') { const X = P.x / TILE, Zz = P.y / TILE; camera.position.set(X, groundY(X, Zz) + 1.9 + Math.sin(RT * .3) * .15, Zz + 1.5); camera.rotation.set(-.12 + Math.sin(RT * .2) * .03, -Math.PI / 2 - .35 + Math.sin(RT * .13) * .08, 0); return; }
   if (CS.on) return csCamera(dt);
   if (P.driving && G.car) {
-    const c = G.car, ca = c.ang, X = c.x / TILE, Zz = c.y / TILE; camera.position.set(X + Math.cos(ca) * .05 - Math.sin(ca) * .18, groundY(X, Zz) + 1.18, Zz + Math.sin(ca) * .05 + Math.cos(ca) * .18);
+    const c = G.car, ca = c.ang, X = c.x / TILE, Zz = c.y / TILE; camera.position.set(X - Math.cos(ca) * .06 - Math.sin(ca) * .18, groundY(X, Zz) + 1.42, Zz - Math.sin(ca) * .06 + Math.cos(ca) * .18);
     look.carYaw *= Math.max(0, 1 - dt * .6); const yaw = ca + look.carYaw; camera.rotation.set(look.pitch * .8, -yaw - Math.PI / 2, 0); P.ang = yaw; return;
   }
   P.ang = look.yaw; const X = P.x / TILE, Zz = P.y / TILE, gy = groundY(X, Zz);
@@ -259,19 +265,21 @@ function placeCamera(dt) {
 }
 
 // ---------------- o desenho de cada quadro (substitui o do 2D) ----------------
-let lastPlay = false, fpsN = 0, fpsT = 0, fpsTxt = '', lastNow = 0;
+let lastPlay = false, fpsN = 0, fpsT = 0, fpsTxt = '', lastNow = 0, lastHp = -1, hurtK = 0;
 draw = function (dt) {
   RDT = dt; RT += dt; const t0 = performance.now(), raw = lastNow ? (t0 - lastNow) / 1000 : 0, rdt = Math.min(.05, raw); lastNow = t0; // rdt anda mesmo com o jogo pausado (mochila, criação)
   // sincroniza a direção do olhar com o personagem ao (re)entrar no jogo
   const playing = G.state === 'play'; if (playing && !lastPlay) { look.yaw = P.ang || 0; look.pitch = -.05; } lastPlay = playing;
-  edgeTurn(rdt); if ((kb.turnL || kb.turnR) && canLook()) turn((kb.turnR - kb.turnL) * 650 * rdt, 0);
+  edgeTurn(rdt); if ((kb.turnL || kb.turnR) && canLook() && !P.driving) turn((kb.turnR - kb.turnL) * 650 * rdt, 0);
   if (uiOpen() && locked) { lockByUs = true; document.exitPointerLock(); }
   const X = P.x / TILE, Zz = P.y / TILE;
   mundo.update(X, Zz, Q, mundo.chunks.size < 4 ? 400 : Q.budget);
   placeCamera(dt);
   const dk = lighting(dt, camera.position.x, camera.position.z);
   torch.position.copy(camera.position).add(V.set(0, -.15, 0));
-  if (CS.on && G.state === 'play') { const cx = CS.cx / TILE, cz = CS.cy / TILE; torch.position.set(cx, groundY(cx, cz) + 3.5, cz); torch.distance = 18; torch.intensity = Math.max(torch.intensity, dk * 3); } // cenas à noite: dá para ver o que está acontecendo flash.position.copy(camera.position); camera.getWorldDirection(V); flash.target.position.copy(camera.position).addScaledVector(V, 6);
+  // cenas à noite: uma luz sobre a cena, para dar para ver o que está acontecendo
+  if (CS.on && G.state === 'play') { const cx = CS.cx / TILE, cz = CS.cy / TILE; torch.position.set(cx, groundY(cx, cz) + 3.5, cz); torch.distance = 18; torch.intensity = Math.max(torch.intensity, dk * 3); }
+  flash.position.copy(camera.position); camera.getWorldDirection(V); flash.target.position.copy(camera.position).addScaledVector(V, 6); // lanterna aponta para onde você olha
   sky.position.copy(camera.position); sky.scale.setScalar(camera.far * .9);
   atores.update(dt, camera, Q, dk); updateGhost();
   U3.uTime.value = RT; grama.update(X, Zz, Q, groundY); ar.update(dt, camera, dk, indoorK, G.state === 'play' || G.state === 'title');
@@ -282,7 +290,8 @@ draw = function (dt) {
   if (mochila.on) mochila.render(rdt); else if (criacao.on) criacao.render(rdt);
   else {
     const hands = playing && !P.dead && !P.sleeping && !CS.on;
-    if (acab.comp) { if (hands) maos.pose(renderer, dt, camera, hemi, sun, torch.intensity, torch.color); acab.render(rdt, hands, playing && P.sanity < 45 ? (45 - P.sanity) / 45 * .3 : 0); }
+    if (playing && lastHp >= 0 && P.hp < lastHp - .3) hurtK = Math.min(1, hurtK + (lastHp - P.hp) / 18); lastHp = playing ? P.hp : -1; hurtK = Math.max(0, hurtK - rdt * 1.5);
+    if (acab.comp) { if (hands) maos.pose(renderer, dt, camera, hemi, sun, torch.intensity, torch.color); acab.render(rdt, hands, playing && P.sanity < 45 ? (45 - P.sanity) / 45 * .3 : 0, hurtK); }
     else { renderer.clear(); renderer.render(scene, camera); if (hands) maos.render(renderer, dt, camera, hemi, sun, torch.intensity, torch.color); }
   }
   overlay(dt);

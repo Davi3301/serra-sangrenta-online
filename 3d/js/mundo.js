@@ -21,7 +21,7 @@ export function materials() {
   if (MAT.lit) return MAT;
   MAT.lit = patchWorld(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'lit');
   MAT.plain = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); // itens na mão: sem vento nem esmaecer
-  MAT.ground = patchWorld(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'ground');
+  MAT.ground = patchWorld(new THREE.MeshLambertMaterial({ vertexColors: true }), 'ground'); // chão liso (normais do relevo)
   MAT.glow = regGlow(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   MAT.water = waterMaterial();
   MAT.roof = patchWorld(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), 'roof');
@@ -31,7 +31,7 @@ export function materials() {
 // --------------------------------------------------------------------------
 // relevo: altura nos cantos dos tiles
 // --------------------------------------------------------------------------
-let HG = null, HW = 0, mountDist = null, tilesRef = null;
+let HG = null, HW = 0, mountDist = null, tilesRef = null, openD = null;
 function buildHeights() {
   HW = MW + 1; HG = new Float32Array((MW + 1) * (MH + 1));
   // distância de cada tile de serra até a borda (serras ficam altas no meio)
@@ -40,6 +40,10 @@ function buildHeights() {
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const i = y * MW + x; if (mountDist[i] !== 255) continue; if ((x > 0 && mountDist[i - 1] === 0) || (x < MW - 1 && mountDist[i + 1] === 0) || (y > 0 && mountDist[i - MW] === 0) || (y < MH - 1 && mountDist[i + MW] === 0)) { mountDist[i] = 1; q.push(i); } }
   for (let h = 0; h < q.length; h++) { const i = q[h], x = i % MW, y = (i / MW) | 0, d = mountDist[i] + 1; for (const j of [x > 0 ? i - 1 : -1, x < MW - 1 ? i + 1 : -1, y > 0 ? i - MW : -1, y < MH - 1 ? i + MW : -1]) if (j >= 0 && mountDist[j] === 255) { mountDist[j] = Math.min(254, d); q.push(j); } }
   for (let i = 0; i < mountDist.length; i++) if (mountDist[i] === 255) mountDist[i] = 30;
+  // distância de cada tile de mato até a coisa feita por gente (ou água) mais perto: os morros só crescem longe delas
+  const NAT = new Set([T.GRASS, T.FOREST, T.DIRT, T.SAND, T.MUD, T.ASH, T.SNOW, T.ROCK]); openD = new Uint8Array(MW * MH).fill(255); const q2 = [];
+  for (let i = 0; i < MW * MH; i++) if (!NAT.has(W.tiles[i]) || W.bst[i]) { openD[i] = 0; q2.push(i); }
+  for (let h = 0; h < q2.length; h++) { const i = q2[h], x = i % MW, y = (i / MW) | 0, d = openD[i] + 1; if (d > 8) continue; for (const j of [x > 0 ? i - 1 : -1, x < MW - 1 ? i + 1 : -1, y > 0 ? i - MW : -1, y < MH - 1 ? i + MW : -1]) if (j >= 0 && openD[j] === 255) { openD[j] = d; q2.push(j); } }
   for (let y = 0; y <= MH; y++) for (let x = 0; x <= MW; x++) HG[y * HW + x] = vertexHeight(x, y);
 }
 function tileH(tx, ty) {
@@ -55,6 +59,11 @@ function vertexHeight(x, y) {
   if (m > 0 && m < 4) h *= .75; // pé da serra mais suave
   if (wet && wet < 4) h = Math.min(h, -.12);
   if (!m && !wet) { const t = tileAt(x, y); if (!INDOOR[t] && t !== T.ROAD && t !== T.FLOOR && t !== T.CONC && t !== T.BRIDGE && t !== T.RAIL && t !== T.ICE && !W.bst[Math.min(MH - 1, y) * MW + Math.min(MW - 1, x)]) h += (hash2(x, y, 5) - .5) * .06; }
+  // morros e baixadas suaves no mato aberto (achatam perto de casas, estradas, água e serra)
+  if (!m && !wet && openD) {
+    let od = 255; for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) { const tx = x + dx, ty = y + dy; od = Math.min(od, tx < 0 || ty < 0 || tx >= MW || ty >= MH ? 0 : openD[ty * MW + tx]); }
+    const k = clamp((od - 1.5) / 4.5, 0, 1); if (k > 0) { const hill = (fbm(x * .055, y * .055, 91) - .46) * 2.6 + (fbm(x * .16, y * .16, 37) - .5) * .55; h += Math.max(-.3, hill) * k * k * (3 - 2 * k); }
+  }
   return h;
 }
 // altura do chão em qualquer ponto (unidades 3D), interpolada
@@ -143,21 +152,23 @@ export class Mundo {
   buildGround(c) {
     for (const m of c.meshes) { this.scene.remove(m); m.geometry.dispose(); } c.meshes = [];
     const x0 = c.cx * CH, y0 = c.cy * CH, x1 = Math.min(MW, x0 + CH), y1 = Math.min(MH, y0 + CH);
-    const pos = [], col = [], wpos = [], cache = new Map(), vc = (x, y) => { const k = y * HW + x; let v = cache.get(k); if (!v) { vertexRGB(x, y, CC); v = [CC.r, CC.g, CC.b]; cache.set(k, v); } return v; };
+    const pos = [], col = [], nrm = [], wpos = [], cache = new Map(), vc = (x, y) => { const k = y * HW + x; let v = cache.get(k); if (!v) { vertexRGB(x, y, CC); v = [CC.r, CC.g, CC.b]; cache.set(k, v); } return v; };
+    const hv = (x, y) => HG[clamp(y, 0, MH) * HW + clamp(x, 0, MW)], nc = new Map(), vn3 = (x, y) => { const k = y * HW + x; let v = nc.get(k); if (!v) { const nx = hv(x - 1, y) - hv(x + 1, y), nz = hv(x, y - 1) - hv(x, y + 1), l = Math.hypot(nx, 2, nz); v = [nx / l, 2 / l, nz / l]; nc.set(k, v); } return v; };
     const caveG = new GB(), wallG = new GB();
     for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
       const t = tileAt(tx, ty), h00 = HG[ty * HW + tx], h10 = HG[ty * HW + tx + 1], h01 = HG[(ty + 1) * HW + tx], h11 = HG[(ty + 1) * HW + tx + 1];
       const c00 = vc(tx, ty), c10 = vc(tx + 1, ty), c01 = vc(tx, ty + 1), c11 = vc(tx + 1, ty + 1);
       // diagonal escolhida pelo relevo (fica mais natural nas encostas)
-      if (Math.abs(h00 - h11) < Math.abs(h10 - h01)) { pos.push(tx, h00, ty, tx, h01, ty + 1, tx + 1, h11, ty + 1, tx, h00, ty, tx + 1, h11, ty + 1, tx + 1, h10, ty); col.push(...c00, ...c01, ...c11, ...c00, ...c11, ...c10); }
-      else { pos.push(tx, h00, ty, tx, h01, ty + 1, tx + 1, h10, ty, tx + 1, h10, ty, tx, h01, ty + 1, tx + 1, h11, ty + 1); col.push(...c00, ...c01, ...c10, ...c10, ...c01, ...c11); }
+      const n00 = vn3(tx, ty), n10 = vn3(tx + 1, ty), n01 = vn3(tx, ty + 1), n11 = vn3(tx + 1, ty + 1);
+      if (Math.abs(h00 - h11) < Math.abs(h10 - h01)) { pos.push(tx, h00, ty, tx, h01, ty + 1, tx + 1, h11, ty + 1, tx, h00, ty, tx + 1, h11, ty + 1, tx + 1, h10, ty); col.push(...c00, ...c01, ...c11, ...c00, ...c11, ...c10); nrm.push(...n00, ...n01, ...n11, ...n00, ...n11, ...n10); }
+      else { pos.push(tx, h00, ty, tx, h01, ty + 1, tx + 1, h10, ty, tx + 1, h10, ty, tx, h01, ty + 1, tx + 1, h11, ty + 1); col.push(...c00, ...c01, ...c10, ...c10, ...c01, ...c11); nrm.push(...n00, ...n01, ...n10, ...n10, ...n01, ...n11); }
       if (t === T.WATER || t === T.DEEP) wpos.push(tx, WATER_Y, ty, tx, WATER_Y, ty + 1, tx + 1, WATER_Y, ty + 1, tx, WATER_Y, ty, tx + 1, WATER_Y, ty + 1, tx + 1, WATER_Y, ty);
       if (t === T.CAVE) caveG.box(1, .4, 1, '#2a2628', tx + .5, 2.7, ty + .5);
-      if (WALLS.has(t)) this.wallTile(wallG, tx, ty, t);
+      if (WALLS.has(t)) { wallG.push(0, Math.min(h00, h10, h01, h11), 0, 0, 1); this.wallTile(wallG, tx, ty, t); wallG.pop(); } // parede sentada no chão, mesmo num morro
       if (t === T.BRIDGE) this.bridgeTile(wallG, tx, ty);
       if (t === T.RAIL) { wallG.box(1, .05, .12, '#5a4a3a', tx + .5, .01, ty + .3); wallG.box(1, .05, .12, '#5a4a3a', tx + .5, .01, ty + .7); for (let i = 0; i < 3; i++) wallG.box(.12, .04, .7, '#4a3a2a', tx + .2 + i * .33, 0, ty + .5); }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, MAT.ground); m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m); c.meshes.push(m);
     if (wpos.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.computeVertexNormals(); wg.computeBoundingSphere(); const wm = new THREE.Mesh(wg, MAT.water); wm.renderOrder = 2; wm.matrixAutoUpdate = false; this.scene.add(wm); c.meshes.push(wm); }
     for (const gb of [caveG, wallG]) { const gg = gb.geometry(); if (gg) { const mm = new THREE.Mesh(gg, MAT.lit); mm.castShadow = mm.receiveShadow = true; mm.matrixAutoUpdate = false; this.scene.add(mm); c.meshes.push(mm); } const gl = gb.glow && gb.glow.geometry(); if (gl) { const mm = new THREE.Mesh(gl, MAT.glow); mm.matrixAutoUpdate = false; this.scene.add(mm); c.meshes.push(mm); } }
