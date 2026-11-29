@@ -6,6 +6,10 @@ Jogo de sobrevivência e terror em 2D, visto de cima. Sete dias depois do Grande
 
 Funciona no computador e no celular, sem instalar nada. O progresso fica salvo no próprio navegador.
 
+**▶ Versão 3D, em primeira pessoa (teclado e mouse): https://davi3301.github.io/serra-sangrenta-online/3d/**
+
+O 2D e o 3D usam os mesmos saves: o botão **Versão 3D** / **Versão 2D** na tela de título troca de uma para a outra.
+
 ## Multijogador (até 4 pessoas)
 
 1. Um de vocês clica em **Multijogador → Criar mundo**. O mundo roda no computador dele, então ele deixa o jogo aberto enquanto jogam.

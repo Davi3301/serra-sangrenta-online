@@ -8,7 +8,7 @@ const FL = '#8a2c36', FD = '#4a141e', FH2 = '#b85a62', BN = '#d6ceb4', BND = '#8
    res: densidade de pixels do desenho (abaixo de 1 o jogo desenha menor e o navegador amplia);
    fog/grain/glow/water: neblina andando, granulado de filme, brilho das luzes, reflexos na água;
    lightDiv: resolução da camada de escuridão (maior = mais leve); rain: fração das gotas; parts: limite de partículas. */
-const MOBILE = /[?&]mobile=1/.test(location.search) || !!window.SERRA_APP || (matchMedia('(pointer: coarse)').matches && ('ontouchstart' in window) && !/[?&]mobile=0/.test(location.search));
+const MOBILE = !window.SERRA_3D && (/[?&]mobile=1/.test(location.search) || !!window.SERRA_APP || (matchMedia('(pointer: coarse)').matches && ('ontouchstart' in window) && !/[?&]mobile=0/.test(location.search)));
 /* No PC estes valores ficam fixos (o jogo desenha exatamente como antes). No celular, js/graficos3.js troca
    conforme a qualidade escolhida, e lite liga os atalhos de desempenho que só valem lá. */
 const GFX = { lite: MOBILE ? 1 : 0, res: 2, fog: 1, grain: 1, glow: 1, water: 1, lightDiv: 3, rain: 1, parts: Infinity, fps: 0, hudEvery: 1, mzoom: 1, burstK: 1 };

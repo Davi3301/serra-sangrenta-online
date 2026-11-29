@@ -472,7 +472,7 @@ const HELP = `<div class="help"><kbd>W A S D</kbd><span>Andar. Na caminhonete: a
 function showTitle() {
   G.state = 'title'; $('hud').hidden = true; $('over').hidden = true; UI.over = null; closePanel();
   const any = hasSave();
-  $('title').hidden = false; $('title').innerHTML = `<h1>SERRA <em>SANGRENTA</em></h1><div class="sub">Não responda se chamarem seu nome.</div><div class="menu">${any ? '<button class="btn" data-a="slots" data-v="load">Continuar</button>' : ''}<button class="btn ${any ? 'sec' : ''}" data-a="slots" data-v="new">Novo Jogo</button><button class="btn sec" data-a="help">Como Jogar</button></div><div class="foot">Versão ${typeof VERSION !== 'undefined' ? VERSION + ' · Ecos do Vale' : '1'} · Jogo para teclado e mouse · O progresso é salvo neste navegador${unlocked('aventura') ? ' · Modo Aventura liberado' : ''}</div>`;
+  $('title').hidden = false; $('title').innerHTML = `<h1>SERRA <em>SANGRENTA</em></h1><div class="sub">Não responda se chamarem seu nome.</div><div class="menu">${any ? '<button class="btn" data-a="slots" data-v="load">Continuar</button>' : ''}<button class="btn ${any ? 'sec' : ''}" data-a="slots" data-v="new">Novo Jogo</button><button class="btn sec" data-a="help">Como Jogar</button>${!MOBILE && !window.SERRA_APP ? `<button class="btn sec" data-a="go3d">${window.SERRA_3D ? 'Versão 2D' : 'Versão 3D'}</button>` : ''}</div><div class="foot">Versão ${typeof VERSION !== 'undefined' ? VERSION + ' · Ecos do Vale' : '1'} · Jogo para teclado e mouse · O progresso é salvo neste navegador${unlocked('aventura') ? ' · Modo Aventura liberado' : ''}</div>`;
 }
 const PORTRAITS_P = {};
 function playerPortrait(lk) {
@@ -562,6 +562,7 @@ function overAct(a, v) {
   else if (a === 'ccorig') { UI.cc.origin = v; showCreate(); }
   else if (a === 'ccback') showDiff();
   else if (a === 'ccstart') startNew();
+  else if (a === 'go3d') { location.href = window.SERRA_3D ? '../index.html' : '3d/index.html'; }
   else if (a === 'help') { $('title').innerHTML = `<div class="modal card"><h2>Como Jogar</h2>${HELP}<p>Coma, beba, durma e não fique no escuro: sua sanidade cai. De dia, explore. À noite, o que mora nas fendas sai para andar. Dentro dos prédios, elas não esperam a noite.</p><button class="btn" data-a="back">Voltar</button></div>`; }
   else if (a === 'back') showTitle();
   else if (a === 'resume') closeOverlay(); else if (a === 'save') { toast(saveGame() ? 'Jogo salvo' : 'Não foi possível salvar neste navegador', 'u_save'); closeOverlay(); }
