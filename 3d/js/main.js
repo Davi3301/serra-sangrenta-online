@@ -11,14 +11,16 @@ import { Maos } from './maos.js';
 import { Mochila } from './mochila.js';
 import { Criacao } from './criacao.js';
 import { GB, OBJ3 } from './modelos.js';
+import { U3, Grama, Ar, Acabamento, setGlowK } from './visual.js';
 
 // ---------------- qualidade ----------------
 const LV = [
-  { n: 'Baixa', d: 'Para PC fraco: resolução menor, visão mais curta, sem sombras e poucas luzes.', pr: .62, view: 46, near: 22, actors: 38, shadows: 0, lights: 2, grass: 0, aa: false, budget: 3 },
-  { n: 'Média', d: 'Equilíbrio: visão média, sem sombras, luzes das fogueiras e lampiões.', pr: .85, view: 72, near: 30, actors: 52, shadows: 0, lights: 4, grass: 1, aa: false, budget: 4 },
-  { n: 'Alta', d: 'Sombras do sol, visão longa e mais luzes. Para PC bom.', pr: 1, view: 100, near: 38, actors: 70, shadows: 1, lights: 6, grass: 1, aa: true, budget: 5 },
-  { n: 'Ultra', d: 'Tudo no máximo: sombras finas, visão bem longe e resolução cheia. Para PC forte.', pr: 1.5, view: 140, near: 50, actors: 95, shadows: 2, lights: 8, grass: 1, aa: true, budget: 6 },
+  { n: 'Baixa', d: 'Para PC fraco: resolução menor, visão curta, sem sombras, sem grama e sem filtro na imagem.', pr: .62, view: 46, near: 22, actors: 38, shadows: 0, lights: 2, grass: 0, grassR: 0, grassN: 0, post: 0, aa: false, budget: 3 },
+  { n: 'Média', d: 'Sombras do sol, grama de verdade perto de você e o filtro sombrio da imagem.', pr: .85, view: 72, near: 30, actors: 52, shadows: 1, lights: 4, grass: 16000, grassR: 11, grassN: 13, post: 1, aa: false, budget: 4 },
+  { n: 'Alta', d: 'Sombras finas, grama densa, brilho no fogo, nas fendas e nos olhos, e mais luzes. Para PC bom.', pr: 1, view: 100, near: 38, actors: 70, shadows: 2, lights: 6, grass: 40000, grassR: 16, grassN: 19, post: 2, aa: true, budget: 5 },
+  { n: 'Ultra', d: 'Tudo no máximo: sombras em alta definição, campo de grama, visão bem longe e resolução cheia. Para PC forte.', pr: 1.5, view: 140, near: 50, actors: 95, shadows: 3, lights: 8, grass: 80000, grassR: 22, grassN: 26, post: 2, aa: true, budget: 6 },
 ];
+const SHQ = [null, { size: 1024, r: 18 }, { size: 2048, r: 28 }, { size: 4096, r: 36 }];
 if (SET.q3 === undefined) SET.q3 = 'auto'; if (SET.fov3 === undefined) SET.fov3 = 75; if (SET.sens3 === undefined) SET.sens3 = 1; if (SET.q3auto === undefined) SET.q3auto = 1;
 const A = { lvl: clamp(SET.q3auto, 0, 3), n: 0, t0: 0, work: 0, bad: 0, good: 0, banned: {} };
 const level = () => SET.q3 === 'auto' ? A.lvl : SET.q3;
@@ -28,6 +30,7 @@ let Q = LV[level()];
 const glc = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: LV[SET.q3 === 'auto' ? A.lvl : SET.q3].aa, powerPreference: 'high-performance' });
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; // tom de cinema
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(SET.fov3, 1, .05, 300); camera.rotation.order = 'YXZ';
 const hemi = new THREE.HemisphereLight(0xbfd0e0, 0x3a3428, 1), sun = new THREE.DirectionalLight(0xffffff, 1.2);
 sun.shadow.camera.left = sun.shadow.camera.bottom = -28; sun.shadow.camera.right = sun.shadow.camera.top = 28; sun.shadow.camera.near = 1; sun.shadow.camera.far = 120; sun.shadow.bias = -.0008; sun.shadow.normalBias = .03;
@@ -37,42 +40,95 @@ const torch = new THREE.PointLight(0xffa860, 0, 14, 1.4); scene.add(torch);
 const flash = new THREE.SpotLight(0xfff4d8, 0, 30, .45, .5, 1.2); scene.add(flash, flash.target);
 scene.fog = new THREE.Fog(0x0a0c12, 10, 80);
 // céu: um domo com degradê que acompanha a câmera
-const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, stars: { value: 0 } };
-const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, stars: { value: 0 }, uTime: { value: 0 }, cover: { value: .6 }, cloudCol: { value: new THREE.Color() }, moon: { value: 0 } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
   vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-  fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; uniform float stars; varying vec3 vP; float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164)))*43758.5453); } void main(){ float y = max(vP.y, 0.); vec3 c = mix(hor, top, pow(y, .55)); float s = max(dot(normalize(vP), sunDir), 0.); c += sunCol * (pow(s, 380.) * 3. + pow(s, 10.) * .35); vec3 q = floor(vP * 180.); float st = step(.9975, h(q)) * stars * smoothstep(.0,.25,vP.y); c += vec3(st); gl_FragColor = vec4(c, 1.); }' }));
+  fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 cloudCol; uniform float stars; uniform float uTime; uniform float cover; uniform float moon; varying vec3 vP;
+    float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164)))*43758.5453); }
+    float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
+    float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * vn(p); p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return s; }
+    void main(){
+      vec3 d = normalize(vP); float y = max(d.y, 0.);
+      vec3 c = mix(hor, top, pow(y, .5));
+      float s = max(dot(d, sunDir), 0.);
+      c += sunCol * (pow(s, 900.) * 7. * (1. + moon) + pow(s, 14.) * .22 + pow(s, 3.) * .06);
+      float st = step(.9978, h3(floor(d * 190.))) * stars * smoothstep(.0, .3, d.y);
+      vec2 uv = d.xz / (d.y + .14) * .5 + vec2(uTime * .004, uTime * .0025);
+      float n = fbm(uv * 1.4), n2 = fbm(uv * 3.1 + 4.);
+      float cl = smoothstep(1. - cover - .12, 1. - cover + .3, n * .8 + n2 * .3) * smoothstep(.0, .14, d.y);
+      vec3 cc = mix(cloudCol * .75, cloudCol * 1.25 + sunCol * .25, n2) + sunCol * pow(s, 5.) * .35;
+      c = mix(c + vec3(st), cc, cl * .94);
+      c = mix(hor, c, smoothstep(-.04, .16, d.y));
+      gl_FragColor = vec4(c, 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` }));
 sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 
 const mundo = new Mundo(scene), atores = new Atores(scene), maos = new Maos(), mochila = new Mochila(renderer), criacao = new Criacao(renderer);
-window.M3 = { THREE, scene, camera, renderer, mundo, atores, maos, mochila, criacao, LV, level, groundY, get look() { return look; } }; // para depurar no console
+const grama = new Grama(scene), ar = new Ar(scene), acab = new Acabamento(renderer, scene, camera);
+window.M3 = { THREE, scene, camera, renderer, mundo, atores, maos, mochila, criacao, grama, ar, acab, LV, level, groundY, get look() { return look; } }; // para depurar no console
 
 // ---------------- o canvas 2D vira camada de efeitos por cima ----------------
 const ov = cv, og = cv.getContext('2d'); // (o jogo 2D já criou o canvas #cv e o contexto)
 function applyQuality(rebuild) {
   Q = LV[level()]; const dpr = window.devicePixelRatio || 1;
   renderer.setPixelRatio(clamp(Q.pr * Math.min(dpr, 1.5), .5, 2));
-  renderer.shadowMap.enabled = Q.shadows > 0; sun.castShadow = Q.shadows > 0; const sz = Q.shadows > 1 ? 2048 : 1024; if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  const sc = SHQ[Q.shadows]; renderer.shadowMap.enabled = !!sc; sun.castShadow = !!sc;
+  if (sc) { if (sun.shadow.mapSize.x !== sc.size) { sun.shadow.mapSize.set(sc.size, sc.size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } const c = sun.shadow.camera; c.left = c.bottom = -sc.r; c.right = c.top = sc.r; c.updateProjectionMatrix(); }
   camera.far = Q.view + 40; camera.updateProjectionMatrix(); atores.setLights(Q.lights);
   if (rebuild) for (const c of mundo.chunks.values()) { mundo.disposeChunk(c); c.built = false; }
-  resize3();
+  grama.setQuality(Q); setGlowK(Q.post > 1 ? 1.9 : 1.1); document.documentElement.classList.toggle('post3', Q.post > 0);
+  resize3(); acab.setup(Q, maos.scene, maos.cam); acab.resize(innerWidth, innerHeight);
 }
-function resize3() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); mochila.resize(w, h); criacao.resize(w, h); }
+function resize3() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); mochila.resize(w, h); criacao.resize(w, h); acab.resize(w, h); }
 addEventListener('resize', resize3);
 
 // ---------------- primeira pessoa: mouse travado, WASD relativo à câmera ----------------
-const look = { yaw: 0, pitch: -.05, carYaw: 0 }, kb = { w: 0, a: 0, s: 0, d: 0 };
-let locked = false, wantLock = false, lockByUs = false;
+const look = { yaw: 0, pitch: -.05, carYaw: 0 }, kb = { w: 0, a: 0, s: 0, d: 0, turnL: 0, turnR: 0 };
+let locked = false, lockByUs = false, lockFail = 0, curX = -1, curIn = false;
 const uiOpen = () => !!(UI.tab || UI.over || UI.dialog || (typeof CS !== 'undefined' && CS.on) || G.state !== 'play' || mochila.on || criacao.on);
-ov.addEventListener('mousedown', () => { if (!uiOpen() && !locked) { try { const pr = ov.requestPointerLock(); if (pr && pr.catch) pr.catch(() => { }); } catch (e) { } } });
+const canLook = () => G.state === 'play' && !uiOpen() && !P.sleeping;
+// prende o mouse (só funciona dentro de um clique ou tecla). Se o navegador recusar (página embutida,
+// itch, janela sem foco), o jogo continua: a câmera segue o mouse solto e vira sozinha nas bordas.
+function wantLock() {
+  if (locked || !canLook() || !ov.requestPointerLock) return;
+  try { const pr = ov.requestPointerLock(); if (pr && pr.catch) pr.catch(() => { lockFail = performance.now(); }); } catch (e) { lockFail = performance.now(); }
+}
+document.addEventListener('pointerlockerror', () => { lockFail = performance.now(); });
+// o clique que prende o mouse não vira golpe
+addEventListener('mousedown', e => {
+  if (e.target !== ov || locked || !canLook() || P.dead) return;
+  const fresh = performance.now() - lockFail > 4000; wantLock(); if (fresh && ov.requestPointerLock) { e.stopPropagation(); }
+}, true);
 document.addEventListener('pointerlockchange', () => {
   const was = locked; locked = document.pointerLockElement === ov;
+  if (locked) lockFail = 0;
   if (was && !locked && !lockByUs && G.state === 'play' && !uiOpen()) showPause(); // Esc tira a trava: abre a pausa
   lockByUs = false; hint3.hidden = locked || uiOpen() || G.state !== 'play';
 });
-document.addEventListener('mousemove', e => { if (!locked) return; const k = .0023 * SET.sens3; if (P.driving) look.carYaw = clamp(look.carYaw + e.movementX * k, -1.7, 1.7); else look.yaw += e.movementX * k; look.pitch = clamp(look.pitch - e.movementY * k, -1.45, 1.35); });
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (k in kb) kb[k] = 1; if (k === 'arrowup') kb.w = 1; if (k === 'arrowdown') kb.s = 1; if (k === 'arrowleft') kb.a = 1; if (k === 'arrowright') kb.d = 1; if (k === 'f3') { e.preventDefault(); SET.fps3 = !SET.fps3; saveSet(); } }, true);
-addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k in kb) kb[k] = 0; if (k === 'arrowup') kb.w = 0; if (k === 'arrowdown') kb.s = 0; if (k === 'arrowleft') kb.a = 0; if (k === 'arrowright') kb.d = 0; }, true);
-addEventListener('blur', () => { kb.w = kb.a = kb.s = kb.d = 0; });
+function turn(dx, dy) {
+  const k = .0022 * SET.sens3;
+  if (P.driving) look.carYaw = clamp(look.carYaw + dx * k, -1.7, 1.7); else look.yaw += dx * k;
+  look.pitch = clamp(look.pitch - dy * k * (SET.invY3 ? -1 : 1), -1.42, 1.32);
+}
+document.addEventListener('mousemove', e => {
+  curX = e.clientX; curIn = true;
+  const dx = e.movementX || 0, dy = e.movementY || 0;
+  if (Math.abs(dx) > 350 || Math.abs(dy) > 350) return; // salto falso do Chrome com o mouse preso
+  if (locked) return turn(dx, dy);
+  if (canLook()) turn(dx, dy); // mouse solto: a câmera segue o mouse
+});
+document.addEventListener('mouseleave', () => { curIn = false; });
+// mouse solto encostado na borda da tela: continua virando (dá para dar a volta inteira)
+function edgeTurn(dt) {
+  if (locked || !curIn || !canLook() || curX < 0) return; const w = innerWidth, m = Math.max(30, w * .05);
+  const k = curX < m ? -(1 - curX / m) : curX > w - m ? (curX - (w - m)) / m : 0; if (k) turn(k * 900 * dt, 0);
+}
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (k in kb) kb[k] = 1; if (k === 'arrowup') kb.w = 1; if (k === 'arrowdown') kb.s = 1; if (k === 'arrowleft') kb.turnL = 1; if (k === 'arrowright') kb.turnR = 1; if (k === 'f3') { e.preventDefault(); SET.fps3 = !SET.fps3; saveSet(); } }, true);
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k in kb) kb[k] = 0; if (k === 'arrowup') kb.w = 0; if (k === 'arrowdown') kb.s = 0; if (k === 'arrowleft') kb.turnL = 0; if (k === 'arrowright') kb.turnR = 0; }, true);
+addEventListener('blur', () => { kb.w = kb.a = kb.s = kb.d = kb.turnL = kb.turnR = 0; curIn = false; });
 window.STICK = { on: false, x: 0, y: 0 };
 // antes de cada passo da simulação: anda para onde a câmera olha (o 2D anda nos eixos da tela)
 const _update = update;
@@ -106,7 +162,7 @@ function overlay(dt) {
   const w = ov.clientWidth, h = ov.clientHeight, dpr = ov.width / Math.max(1, w); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, ov.width, ov.height); og.setTransform(dpr, 0, 0, dpr, 0, 0);
   // tontura do medo e febre do Tecido
   if (G.state === 'play') {
-    if (P.sanity < 45) { og.fillStyle = `rgba(90,10,30,${(45 - P.sanity) / 45 * (.14 + .06 * Math.sin(RT * 3))})`; og.fillRect(0, 0, w, h); }
+    if (P.sanity < 45 && !acab.comp) { og.fillStyle = `rgba(90,10,30,${(45 - P.sanity) / 45 * (.14 + .06 * Math.sin(RT * 3))})`; og.fillRect(0, 0, w, h); }
     if (P.inf >= 50) { const k = (P.inf - 50) / 50, gr = og.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .3, w / 2, h / 2, Math.max(w, h) * .7); gr.addColorStop(0, 'rgba(60,90,20,0)'); gr.addColorStop(1, `rgba(60,90,20,${.18 + .22 * k})`); og.fillStyle = gr; og.fillRect(0, 0, w, h); }
   }
   // números de dano e avisos flutuando no mundo
@@ -137,40 +193,58 @@ function updateGhost() {
 const CT = new THREE.Color(), CH2 = new THREE.Color(), CF = new THREE.Color();
 const C = (h, s) => CT.set(h).clone();
 let indoorK = 0;
+const LM = new THREE.Matrix4(), LMi = new THREE.Matrix4(), O3 = new THREE.Vector3(), VS = new THREE.Vector3(), VT = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
 function lighting(dt, X, Z) {
   const h = hourNow(), dk = darkness(), day = 1 - dk;
   const dusk = h > 16.5 && h < 20.5 ? Math.sin((h - 16.5) / 4 * Math.PI) : h > 4.8 && h < 7.5 ? Math.sin((h - 4.8) / 2.7 * Math.PI) : 0;
   const inside = INDOOR[tileAtPx(P.x, P.y)] ? 1 : 0; indoorK += (inside - indoorK) * Math.min(1, dt * 3);
-  // céu
-  CT.set('#6f8db0').lerp(CH2.set('#3a2a48'), dusk * .6).lerp(CF.set('#04060c'), dk); skyU.top.value.copy(CT);
-  CT.set('#c8d2dc').lerp(CH2.set('#e0905a'), dusk * .8).lerp(CF.set('#0a0c14'), dk); skyU.hor.value.copy(CT);
+  const w = G.v2 ? G.v2.weather : 'limpo', wk = G.v2 ? G.v2.wk || 0 : 0, rain = w === 'chuva' ? wk : 0, mist = w === 'neblina' ? wk : 0;
+  // céu nublado e frio de dia, vermelho-sangue no fim da tarde, quase preto à noite
+  CT.set('#56616a').lerp(CH2.set('#2b1a26'), dusk * .75).lerp(CF.set('#020308'), dk).lerp(CH2.set('#3e4448'), rain * .5 * day); skyU.top.value.copy(CT);
+  CT.set('#8e968f').lerp(CH2.set('#9a3a26'), dusk * .85).lerp(CF.set('#07090e'), dk).lerp(CH2.set('#5e6466'), rain * .5 * day); skyU.hor.value.copy(CT);
+  skyU.cloudCol.value.set('#7c8484').lerp(CH2.set('#5a2a2a'), dusk * .8).lerp(CF.set('#0b0d12'), dk); skyU.cover.value = .58 + rain * .35 + mist * .2; skyU.uTime.value = RT;
   // sol (ou lua) pelo horário
-  const sa = ((h - 6) / 12) * Math.PI, sy = Math.sin(sa), sx = Math.cos(sa); const isDay = h > 5.5 && h < 19; const sdir = isDay ? new THREE.Vector3(sx, Math.max(.08, sy), .35).normalize() : new THREE.Vector3(-.4, .7, -.3).normalize();
-  skyU.sunDir.value.copy(sdir); skyU.sunCol.value.set(isDay ? '#fff0d0' : '#5060a0').multiplyScalar(isDay ? (1 - dk) : .25); skyU.stars.value = dk;
-  sun.position.set(X + sdir.x * 60, sdir.y * 60, Z + sdir.z * 60); sun.target.position.set(X, 0, Z);
-  sun.color.set(isDay ? '#fff4e4' : '#8090c0').lerp(CH2.set('#ffb070'), dusk * .7); sun.intensity = isDay ? (1.35 * day + .25 * dusk) : .5 * (1 - indoorK * .6);
-  hemi.color.set('#c8d8e8').lerp(CH2.set('#5a6a9a'), dk); hemi.groundColor.set('#4a4232').lerp(CH2.set('#0a0a10'), dk);
-  hemi.intensity = (.85 * day + .07 + dk * .2) * (1 - indoorK * .5) * (G.state === 'title' ? 1.6 : 1);
-  amb.color.set('#f0dcc0').lerp(CH2.set('#6a78a0'), dk); amb.intensity = indoorK * (.9 * day + .12);
-  // névoa: de dia longe, à noite perto (a lanterna e as fogueiras fazem a diferença)
-  const w = G.v2 ? G.v2.weather : 'limpo', wk = G.v2 ? G.v2.wk || 0 : 0;
-  let far = Q.view * (1 - dk * .72), near = far * .25; if (w === 'neblina') { far = lerp(far, 16, wk); near = 1; } else if (w === 'chuva') far *= 1 - .35 * wk;
-  scene.fog.near = near; scene.fog.far = Math.max(12, far); scene.fog.color.copy(skyU.hor.value).lerp(CH2.set(w === 'neblina' && dk < .5 ? '#a8acb4' : '#000000'), w === 'neblina' ? wk * .6 : 0);
+  const sa = ((h - 6) / 12) * Math.PI, sy = Math.sin(sa), sx = Math.cos(sa); const isDay = h > 5.5 && h < 19; const sdir = isDay ? VS.set(sx, Math.max(.08, sy), .35).normalize() : VS.set(-.4, .7, -.3).normalize();
+  skyU.sunDir.value.copy(sdir); skyU.sunCol.value.set(isDay ? '#ffe8c8' : '#8a9ac8').multiplyScalar(isDay ? (1 - dk) * (1 - rain * .7) : .3); skyU.stars.value = dk * (1 - rain); skyU.moon.value = isDay ? 0 : 1;
+  // sombra presa à grade de texels: não treme quando você anda
+  const sc = SHQ[Q.shadows]; LM.lookAt(O3, VT.copy(sdir).negate(), UPV); LMi.copy(LM).invert(); VT.set(X, 0, Z).applyMatrix4(LMi);
+  if (sc) { const tx = sc.r * 2 / sc.size; VT.x = Math.round(VT.x / tx) * tx; VT.y = Math.round(VT.y / tx) * tx; } VT.applyMatrix4(LM);
+  sun.target.position.copy(VT); sun.position.copy(VT).addScaledVector(sdir, 60);
+  sun.color.set(isDay ? '#e9e4d6' : '#7888b8').lerp(CH2.set('#ff6a3a'), dusk * .8); sun.intensity = (isDay ? (1.05 * day + .4 * dusk) : .42 * (1 - indoorK * .6)) * (1 - rain * .55);
+  hemi.color.set('#a9b3b6').lerp(CH2.set('#4a5680'), dk).lerp(CF.set('#b05a40'), dusk * .25); hemi.groundColor.set('#615848').lerp(CH2.set('#0c0c12'), dk);
+  hemi.intensity = (.84 * day + .06 + dk * .18) * (1 - indoorK * .5) * (G.state === 'title' ? 1.5 : 1);
+  amb.color.set('#e8d4b8').lerp(CH2.set('#5a6890'), dk); amb.intensity = indoorK * (.8 * day + .1);
+  U3.uSky.value.copy(skyU.hor.value).lerp(CF.copy(skyU.cloudCol.value), .3); U3.uWind.value = 1 + rain * 1.2 + dusk * .3;
+  // neblina pesada: o vale some no cinza de dia e no preto à noite
+  let far = Q.view * (.66 - dk * .4), near = far * .1; if (mist) { far = lerp(far, 14, mist); near = 0; } else if (rain) far *= 1 - .4 * rain;
+  scene.fog.near = near; scene.fog.far = Math.max(11, far); scene.fog.color.copy(skyU.hor.value).lerp(CH2.set(mist && dk < .5 ? '#9aa09e' : '#000000'), mist ? mist * .5 : .08);
   // luz da mão: tocha, sinalizador, clarão do tiro
   const it = G.state === 'play' && !P.driving ? curItem() : null; let tl = 0;
   if (it && it.light) tl = 1.8 + Math.sin(RT * 10) * .15 + Math.sin(RT * 23) * .08; if (P.flash > 0) tl = Math.max(tl, 4);
   if (tl > 0) { torch.color.set(0xffa860); torch.intensity = tl * (.3 + dk * .9); torch.distance = (it && it.light ? it.light / TILE * 2.2 : 10) * (typeof lightMul === 'function' ? lightMul() : 1); }
   // sem tocha: os olhos se acostumam ao escuro e dá para ver um pouco em volta (como o raio de visão do 2D)
-  else { torch.color.set(0x8a98bc); torch.intensity = dk * 1.3; torch.distance = 7.5; }
+  else { torch.color.set(0x8a98bc); torch.intensity = dk * 1.45; torch.distance = 8; }
   const lant = G.state === 'play' && invCount('lanterna') > 0 && !P.driving; flash.intensity = lant ? 2.8 * dk + .2 : 0;
   return dk;
 }
 
 // ---------------- câmera ----------------
-let bobT = 0;
+let bobT = 0, bobK = 0, eyeY = null, csDist = 6;
+// câmera das cenas: gira devagar em volta, baixa, e chega mais perto quando uma parede, um telhado ou o morro ficaria no caminho
+const CS_BLOCK = new Set([T.WALL, T.WWALL, T.SWALL, T.DOOR, T.MWALL, T.GATE, T.SLIT, T.MOUNT]);
+function csCamera(dt) {
+  const X = CS.cx / TILE, Zz = CS.cy / TILE, gy = groundY(X, Zz), a = CS.t * .1 + .6, dx = -Math.cos(a), dz = -Math.sin(a), MAXD = 6.2, ty = gy + 1.05;
+  const inside = !!INDOOR[tileAt(Math.floor(X), Math.floor(Zz))]; let dist = MAXD;
+  for (let d = .5; d <= MAXD; d += .2) {
+    const x = X + dx * d, z = Zz + dz * d, t = tileAt(Math.floor(x), Math.floor(z)), y = ty + 1.35 * (d / MAXD);
+    if (CS_BLOCK.has(t) || (!inside && INDOOR[t]) || groundY(x, z) > y - .5) { dist = Math.max(1.1, d - .45); break; }
+  }
+  csDist += (dist - csDist) * Math.min(1, dt * 5); if (!(csDist > 0)) csDist = dist;
+  const cx = X + dx * csDist, cz = Zz + dz * csDist; camera.position.set(cx, Math.max(ty + 1.35 * (csDist / MAXD), groundY(cx, cz) + .9), cz); camera.lookAt(X, gy + .85, Zz);
+}
 function placeCamera(dt) {
-  if (G.state === 'title') { const X = P.x / TILE, Zz = P.y / TILE; camera.position.set(X, groundY(X, Zz) + 2.4 + Math.sin(RT * .3) * .2, Zz + 1.5); camera.rotation.set(-.12 + Math.sin(RT * .2) * .03, -Math.PI / 2 - .35 + Math.sin(RT * .13) * .08, 0); return; }
-  if (CS.on) { const X = CS.cx / TILE, Zz = CS.cy / TILE, a = CS.t * .12 + .6; camera.position.set(X - Math.cos(a) * 7, groundY(X, Zz) + 4.5, Zz - Math.sin(a) * 7); camera.lookAt(X, groundY(X, Zz) + .6, Zz); return; }
+  if (G.state === 'title') { const X = P.x / TILE, Zz = P.y / TILE; camera.position.set(X, groundY(X, Zz) + 1.9 + Math.sin(RT * .3) * .15, Zz + 1.5); camera.rotation.set(-.12 + Math.sin(RT * .2) * .03, -Math.PI / 2 - .35 + Math.sin(RT * .13) * .08, 0); return; }
+  if (CS.on) return csCamera(dt);
   if (P.driving && G.car) {
     const c = G.car, ca = c.ang, X = c.x / TILE, Zz = c.y / TILE; camera.position.set(X + Math.cos(ca) * .05 - Math.sin(ca) * .18, groundY(X, Zz) + 1.18, Zz + Math.sin(ca) * .05 + Math.cos(ca) * .18);
     look.carYaw *= Math.max(0, 1 - dt * .6); const yaw = ca + look.carYaw; camera.rotation.set(look.pitch * .8, -yaw - Math.PI / 2, 0); P.ang = yaw; return;
@@ -178,9 +252,10 @@ function placeCamera(dt) {
   P.ang = look.yaw; const X = P.x / TILE, Zz = P.y / TILE, gy = groundY(X, Zz);
   let eye = P.crouch ? .86 : 1.22; if (P.sleeping) eye = .35; if (P.dead || P.downed > 0) eye = .3;
   let y = gy + eye; if (P.swim === 'fundo' || gy < WATER_Y - .6) y = Math.max(y, WATER_Y + .3);
-  if (P.moving && !P.sleeping) bobT += dt * (P.sprint ? 13 : 9); const bob = P.moving ? Math.sin(bobT) * .035 : 0, side = P.moving ? Math.cos(bobT * .5) * .02 : 0;
-  const sh = (G.shake || 0) * .012; camera.position.set(X - Math.sin(look.yaw) * side + (Math.random() - .5) * sh, y + bob + (Math.random() - .5) * sh, Zz + Math.cos(look.yaw) * side + (Math.random() - .5) * sh);
-  camera.rotation.set(look.pitch, -look.yaw - Math.PI / 2, P.dead ? .5 : P.roll > 0 ? Math.sin(P.roll / .26 * Math.PI) * .15 : 0);
+  if (P.moving && !P.sleeping) bobT += dt * (P.sprint ? 12 : 8.5); bobK += ((P.moving && !P.sleeping ? 1 : 0) - bobK) * Math.min(1, dt * 6); const bob = Math.sin(bobT) * .028 * bobK, side = Math.cos(bobT * .5) * .016 * bobK;
+  eyeY = eyeY === null ? y : eyeY + (y - eyeY) * Math.min(1, dt * 14); // degraus e agachar sem pulos
+  const sh = Math.min(.25, (G.shake || 0) * .01), st = RT * 31; camera.position.set(X - Math.sin(look.yaw) * side + Math.sin(st) * sh, eyeY + bob + Math.sin(st * 1.37 + 1) * sh, Zz + Math.cos(look.yaw) * side + Math.sin(st * .83 + 2) * sh);
+  camera.rotation.set(look.pitch + (G.shake ? Math.sin(RT * 23) * Math.min(.03, G.shake * .002) : 0), -look.yaw - Math.PI / 2, P.dead ? .5 : P.roll > 0 ? Math.sin(P.roll / .26 * Math.PI) * .15 : 0);
 }
 
 // ---------------- o desenho de cada quadro (substitui o do 2D) ----------------
@@ -189,20 +264,27 @@ draw = function (dt) {
   RDT = dt; RT += dt; const t0 = performance.now(), raw = lastNow ? (t0 - lastNow) / 1000 : 0, rdt = Math.min(.05, raw); lastNow = t0; // rdt anda mesmo com o jogo pausado (mochila, criação)
   // sincroniza a direção do olhar com o personagem ao (re)entrar no jogo
   const playing = G.state === 'play'; if (playing && !lastPlay) { look.yaw = P.ang || 0; look.pitch = -.05; } lastPlay = playing;
+  edgeTurn(rdt); if ((kb.turnL || kb.turnR) && canLook()) turn((kb.turnR - kb.turnL) * 650 * rdt, 0);
   if (uiOpen() && locked) { lockByUs = true; document.exitPointerLock(); }
   const X = P.x / TILE, Zz = P.y / TILE;
   mundo.update(X, Zz, Q, mundo.chunks.size < 4 ? 400 : Q.budget);
   placeCamera(dt);
   const dk = lighting(dt, camera.position.x, camera.position.z);
-  torch.position.copy(camera.position).add(V.set(0, -.15, 0)); flash.position.copy(camera.position); camera.getWorldDirection(V); flash.target.position.copy(camera.position).addScaledVector(V, 6);
+  torch.position.copy(camera.position).add(V.set(0, -.15, 0));
+  if (CS.on && G.state === 'play') { const cx = CS.cx / TILE, cz = CS.cy / TILE; torch.position.set(cx, groundY(cx, cz) + 3.5, cz); torch.distance = 18; torch.intensity = Math.max(torch.intensity, dk * 3); } // cenas à noite: dá para ver o que está acontecendo flash.position.copy(camera.position); camera.getWorldDirection(V); flash.target.position.copy(camera.position).addScaledVector(V, 6);
   sky.position.copy(camera.position); sky.scale.setScalar(camera.far * .9);
   atores.update(dt, camera, Q, dk); updateGhost();
+  U3.uTime.value = RT; grama.update(X, Zz, Q, groundY); ar.update(dt, camera, dk, indoorK, G.state === 'play' || G.state === 'title');
   // água mexendo
-  const wm = materials().water; wm.opacity = .78 + Math.sin(RT * .8) * .03; wm.emissive.setRGB(.02 + dk * .0, .06 * (1 - dk), .08 * (1 - dk));
+  const wm = materials().water; wm.opacity = .82 + Math.sin(RT * .8) * .03; wm.emissive.setRGB(.01, .03 * (1 - dk), .045 * (1 - dk));
   const inv = mochila.on || criacao.on; document.documentElement.classList.toggle('inv3', inv);
   renderer.setRenderTarget(null);
   if (mochila.on) mochila.render(rdt); else if (criacao.on) criacao.render(rdt);
-  else { renderer.clear(); renderer.render(scene, camera); if (playing && !P.dead && !P.sleeping && !CS.on) maos.render(renderer, dt, camera, hemi, sun, torch.intensity, torch.color); }
+  else {
+    const hands = playing && !P.dead && !P.sleeping && !CS.on;
+    if (acab.comp) { if (hands) maos.pose(renderer, dt, camera, hemi, sun, torch.intensity, torch.color); acab.render(rdt, hands, playing && P.sanity < 45 ? (45 - P.sanity) / 45 * .3 : 0); }
+    else { renderer.clear(); renderer.render(scene, camera); if (hands) maos.render(renderer, dt, camera, hemi, sun, torch.intensity, torch.color); }
+  }
   overlay(dt);
   // FPS e qualidade automática
   fpsN++; fpsT += rdt; if (fpsT >= .5) { fpsTxt = Math.round(fpsN / fpsT) + ' FPS · ' + LV[level()].n + (SET.q3 === 'auto' ? ' (auto)' : ''); fpsN = 0; fpsT = 0; }
@@ -235,7 +317,7 @@ openPanel = function (tab) {
   if (tab === 'craft') { if (G.state !== 'play' || UI.dialog || P.sleeping) return; mochila.close(); UI.tab = 'craft'; criacao.open(); sfx('ui'); return; }
   mochila.close(); criacao.close(); return _openPanel(tab);
 };
-closePanel = function () { mochila.close(); criacao.close(); return _closePanel(); };
+closePanel = function () { const was = !!(UI.tab || mochila.on || criacao.on); mochila.close(); criacao.close(); const r = _closePanel(); if (was) wantLock(); return r; }; // fechou com Tab/C: o mouse volta a ficar preso
 renderPanel = function () { if (mochila.on) return mochila.refresh(); if (criacao.on) return criacao.refresh(); return _renderPanel(); };
 // baús e porta-malas usam a mochila 3D também (o baú aparece do lado)
 const _openChest = typeof openChest === 'function' ? openChest : null;
@@ -261,10 +343,10 @@ overAct = function (a, v) {
   if (a === 'q3') { sfx('ui'); SET.q3 = v === 'auto' ? 'auto' : +v; if (SET.q3 === 'auto') A.banned = {}; saveSet(); applyQuality(true); return gfxMenu(); }
   if (a === 'fps3') { SET.fps3 = !SET.fps3; saveSet(); return gfxMenu(); }
   if (a === 'g3back') { sfx('ui'); if (UI.g3from === 'pause') showPause(); else { $('over').hidden = true; $('over').innerHTML = ''; UI.over = false; showTitle(); } return; }
-  return _overAct(a, v);
+  const r = _overAct(a, v); if (a === 'resume') wantLock(); return r;
 };
 const _showPause = showPause;
-showPause = function () { _showPause(); const h = document.querySelector('#over [data-a="help2"]'); if (h) h.insertAdjacentHTML('afterend', '<button class="btn sec" data-a="gfx3">Gráficos</button>'); };
+showPause = function () { _showPause(); const zl = document.querySelector('#over #set-zoom'); if (zl && zl.closest('label')) zl.closest('label').remove(); const h = document.querySelector('#over [data-a="help2"]'); if (h) h.insertAdjacentHTML('afterend', '<button class="btn sec" data-a="gfx3">Gráficos</button>'); };
 const _showTitle = showTitle;
 showTitle = function () {
   _showTitle(); const h1 = document.querySelector('#title h1'); if (h1 && !h1.querySelector('.d3')) h1.insertAdjacentHTML('beforeend', ' <span class="d3">3D</span>');

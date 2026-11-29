@@ -5,7 +5,7 @@
    o Planalto Gelado (leste) e a Mata Funda (sul), com os Selvagens, as
    Cavernas do Eco e o avião que caiu na noite do Tremor.
    ========================================================================== */
-VERSION = '4.0';
+VERSION = '4.1';
 
 /* ----------------------------- criaturas ----------------------------- */
 Object.assign(ENEMIES, {

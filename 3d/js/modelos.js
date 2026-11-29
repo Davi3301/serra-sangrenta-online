@@ -93,27 +93,28 @@ export const OBJ3 = {};
 const rnd01 = (o, k) => hash2(Math.floor(o.x), Math.floor(o.y), k || 1);
 
 function leafy(gb, s, c1, c2, c3, fruit) {
-  gb.cyl(.13, 1.4, PAL.bark, 0, 0, 0, 6, 0, 0, 0, .09); gb.rod(0, 1.0, 0, .35, 1.5, .1, .05, PAL.bark2);
-  const B = [[0, 2.15, 0, .95], [.55, 1.85, .2, .7], [-.5, 1.9, -.25, .72], [.1, 1.75, .6, .62], [-.2, 2.55, .1, .65], [.3, 2.35, -.5, .58]];
+  // tronco alto e copa lá em cima: dá para andar por baixo sem enfiar a cabeça nas folhas
+  gb.cyl(.15, 2.7, PAL.bark, 0, 0, 0, 7, 0, 0, 0, .1); gb.rod(0, 1.9, 0, .5, 2.6, .15, .06, PAL.bark2); gb.rod(0, 2.2, 0, -.45, 2.9, -.2, .05, PAL.bark2);
+  const B = [[0, 3.45, 0, 1.05], [.6, 3.05, .25, .78], [-.6, 3.1, -.3, .8], [.15, 2.95, .7, .7], [-.25, 3.95, .1, .72], [.35, 3.7, -.6, .64], [-.55, 3.55, .55, .6]];
   B.forEach(([x, y, z, r], i) => gb.ball(r, i % 3 === 0 ? c1 : i % 3 === 1 ? c2 : c3, x, y, z, .85));
-  if (fruit) for (let i = 0; i < 7; i++) { const a = i * 2.4, r = .75 + (i % 3) * .1; gb.ball(.08, '#a8302a', Math.cos(a) * r, 1.7 + (i % 4) * .2, Math.sin(a) * r); }
+  if (fruit) for (let i = 0; i < 7; i++) { const a = i * 2.4, r = .8 + (i % 3) * .1; gb.ball(.08, '#a8302a', Math.cos(a) * r, 2.85 + (i % 4) * .22, Math.sin(a) * r); }
 }
 function pine(gb, snow) {
-  gb.cyl(.1, .9, PAL.bark2, 0, 0, 0, 5);
-  [[.95, .6, 1.5], [.75, 1.3, 1.35], [.55, 1.95, 1.2], [.32, 2.55, .9]].forEach(([r, y, h], i) => { gb.cone(r, h, i % 2 ? PAL.pine2 : PAL.pine, 0, y, 0, 7); if (snow) gb.cone(r * .55, h * .35, PAL.snow, 0, y + h * .62, 0, 7); });
+  gb.cyl(.12, 2.0, PAL.bark2, 0, 0, 0, 6, 0, 0, 0, .08);
+  [[1.05, 1.45, 1.6], [.9, 2.2, 1.5], [.72, 2.9, 1.35], [.52, 3.55, 1.15], [.3, 4.1, .9]].forEach(([r, y, h], i) => { gb.cone(r, h, i % 2 ? PAL.pine2 : PAL.pine, 0, y, 0, 8); if (snow) gb.cone(r * .55, h * .35, PAL.snow, 0, y + h * .62, 0, 8); });
 }
 function deadTree(gb) {
-  gb.cyl(.13, 2.6, PAL.dead, 0, 0, 0, 5, 0, 0, 0, .07);
-  gb.rod(0, 1.3, 0, -.7, 2.2, .2, .06, PAL.dead); gb.rod(0, 1.7, 0, .6, 2.6, -.3, .05, PAL.dead); gb.rod(-.3, 1.75, .1, -.75, 2.5, .5, .035, PAL.dead); gb.rod(0, 2.3, 0, .2, 3.1, .2, .04, PAL.dead);
+  gb.cyl(.14, 3.7, PAL.dead, 0, 0, 0, 6, 0, 0, 0, .06);
+  gb.rod(0, 2.1, 0, -.8, 3.1, .2, .06, PAL.dead); gb.rod(0, 2.6, 0, .7, 3.6, -.3, .05, PAL.dead); gb.rod(-.35, 2.7, .1, -.85, 3.4, .55, .035, PAL.dead); gb.rod(0, 3.3, 0, .25, 4.3, .2, .04, PAL.dead); gb.rod(0, 1.6, 0, .45, 2.1, .4, .04, PAL.dead);
 }
 OBJ3.tree = (gb, o) => {
   const s = (o.s || 1) * 1.15, k = o.k || 0, snow = tileAt(Math.floor(o.x / TILE), Math.floor(o.y / TILE)) === T.SNOW;
   if (o.dead) { gb.cyl(.16, .25, PAL.bark, 0, 0, 0, 6); gb.cyl(.13, .02, '#c8a878', 0, .25, 0, 6); return; }
   gb.push(0, 0, 0, rnd01(o) * 6.28, s);
   if (gb.far) { // longe: tronco + copa única
-    if (k === 1 || snow) { gb.cyl(.1, .9, PAL.bark2, 0, 0, 0, 4); gb.cone(.95, 2.6, snow ? '#c8d4dc' : PAL.pine, 0, .6, 0, 5); }
-    else if (k === 3) { gb.cyl(.12, 2.6, PAL.dead, 0, 0, 0, 4, 0, 0, 0, .06); }
-    else { gb.cyl(.12, 1.4, PAL.bark, 0, 0, 0, 4); gb.ball(1.15, k === 2 ? '#4a5a32' : PAL.leaf, 0, 2.15, 0, .9); }
+    if (k === 1 || snow) { gb.cyl(.12, 2.0, PAL.bark2, 0, 0, 0, 4); gb.cone(1.0, 3.7, snow ? '#c8d4dc' : PAL.pine, 0, 1.45, 0, 6); }
+    else if (k === 3) { gb.cyl(.13, 3.7, PAL.dead, 0, 0, 0, 4, 0, 0, 0, .06); }
+    else { gb.cyl(.14, 2.7, PAL.bark, 0, 0, 0, 4); gb.ball(1.25, k === 2 ? '#4a5a32' : PAL.leaf, 0, 3.4, 0, .9); }
   } else if (k === 1 || snow) pine(gb, snow); else if (k === 3) deadTree(gb); else leafy(gb, s, k === 2 ? '#4a5a32' : PAL.leaf, k === 2 ? '#3a4a2a' : PAL.leaf2, k === 2 ? '#5c6e3a' : PAL.leaf3, k === 2);
   gb.pop();
 };

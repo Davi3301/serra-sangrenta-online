@@ -24,7 +24,7 @@ export class Maos {
   setItem(id) {
     if (id === this.cur) return; this.cur = id; this.hold.clear(); this.holdL.clear(); if (!id) return;
     let g = this.geo.get(id); if (g === undefined) { const gb = new GB(); g = itemModel(gb, id) ? { lit: gb.geometry(), glow: gb.glow && gb.glow.geometry() } : null; this.geo.set(id, g); }
-    const grp = new THREE.Group(); if (g && g.lit) { grp.add(new THREE.Mesh(g.lit, materials().lit)); if (g.glow) grp.add(new THREE.Mesh(g.glow, materials().glow)); }
+    const grp = new THREE.Group(); if (g && g.lit) { grp.add(new THREE.Mesh(g.lit, materials().plain)); if (g.glow) grp.add(new THREE.Mesh(g.glow, materials().glow)); }
     else { const tex = new THREE.CanvasTexture(IC(id)); tex.colorSpace = THREE.SRGBColorSpace; const pl = new THREE.Mesh(new THREE.PlaneGeometry(.16, .16), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); pl.position.set(0, .06, 0); grp.add(pl); }
     const it = ITEMS[id], sh = itemShape(id);
     // como cada tipo fica na mão (os modelos nascem "em pé", com o cabo para baixo)
@@ -34,7 +34,8 @@ export class Maos {
     else { grp.rotation.set(-.4, .3, 0); grp.position.set(0, .02, -.03); grp.scale.setScalar(1.3); }
     this.hold.add(grp);
   }
-  render(renderer, dt, mainCam, hemi, sun, torchK, tcol) {
+  render(renderer, dt, mainCam, hemi, sun, torchK, tcol) { this.pose(renderer, dt, mainCam, hemi, sun, torchK, tcol); renderer.clearDepth(); renderer.render(this.scene, this.cam); }
+  pose(renderer, dt, mainCam, hemi, sun, torchK, tcol) {
     this.t += dt; this.skin();
     const it = P.driving || P.manning ? null : curItem(); this.setItem(it ? it.id : null);
     const W2 = renderer.domElement.clientWidth, H2 = renderer.domElement.clientHeight; this.cam.aspect = W2 / Math.max(1, H2); this.cam.updateProjectionMatrix();
@@ -54,6 +55,5 @@ export class Maos {
     else if (it.light) { R.position.y += .05; R.rotation.set(-.1, 0, -.1); }
     if (P.reload) { const k = P.reload.t / P.reload.dur; R.position.y -= Math.sin(k * Math.PI) * .12; R.rotation.x -= Math.sin(k * Math.PI) * .6; }
     if (P.action) { R.position.y += Math.sin(this.t * 8) * .015 - .04; }
-    renderer.clearDepth(); renderer.render(this.scene, this.cam);
   }
 }

@@ -9,6 +9,7 @@
 // ============================================================================
 import * as THREE from '../vendor/three.module.min.js';
 import { GB, OBJ3, SMALL, genericObj, U, P_BOX } from './modelos.js';
+import { patchWorld, waterMaterial, regGlow } from './visual.js';
 
 export const CH = 20;           // tiles por pedaço
 export const WALL_H = 2.3;      // altura das paredes dos prédios
@@ -18,11 +19,12 @@ const NPCS = new Set(['npc']);  // desenhados como atores (com animação)
 const MAT = {};
 export function materials() {
   if (MAT.lit) return MAT;
-  MAT.lit = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  MAT.ground = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  MAT.glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-  MAT.water = new THREE.MeshLambertMaterial({ color: 0x3a6a84, transparent: true, opacity: .8, depthWrite: false, emissive: 0x0a1820 });
-  MAT.roof = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  MAT.lit = patchWorld(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'lit');
+  MAT.plain = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); // itens na mão: sem vento nem esmaecer
+  MAT.ground = patchWorld(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'ground');
+  MAT.glow = regGlow(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  MAT.water = waterMaterial();
+  MAT.roof = patchWorld(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), 'roof');
   return MAT;
 }
 

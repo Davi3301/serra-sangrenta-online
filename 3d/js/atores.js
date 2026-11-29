@@ -4,13 +4,14 @@
 // chão, projéteis, partículas, sangue, fogo, luzes e chuva. Tudo lê o estado da
 // simulação do 2D a cada quadro; nada aqui muda a regra do jogo.
 // ============================================================================
+import { regGlow } from './visual.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { GB, P_BOXC, P_SPH, P_CYL, P_CONE, P_ICO, P_OCT, P_TORUS, U, itemModel, PAL } from './modelos.js';
+import { GB, P_BOXC, P_SPH, P_CYL, P_CYLT, P_CONE, P_ICO, P_OCT, P_TORUS, U, itemModel, PAL } from './modelos.js';
 import { groundY, WATER_Y, materials } from './mundo.js';
 
 // ---------------- materiais compartilhados ----------------
 const MATS = new Map();
-export function mat(col, opt) { const k = col + (opt ? JSON.stringify(opt) : ''); let m = MATS.get(k); if (!m) { m = opt && opt.glow ? new THREE.MeshBasicMaterial({ color: col, toneMapped: false, transparent: !!opt.opacity, opacity: opt.opacity || 1 }) : new THREE.MeshLambertMaterial(Object.assign({ color: col, flatShading: true }, opt || {})); MATS.set(k, m); } return m; }
+export function mat(col, opt) { const k = col + (opt ? JSON.stringify(opt) : ''); let m = MATS.get(k); if (!m) { m = opt && opt.glow ? regGlow(new THREE.MeshBasicMaterial({ color: col, toneMapped: false, transparent: !!opt.opacity, opacity: opt.opacity || 1 })) : new THREE.MeshLambertMaterial(Object.assign({ color: col, flatShading: true }, opt || {})); MATS.set(k, m); } return m; }
 const FLASH = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xff8080, emissiveIntensity: .6 });
 function part(parent, geo, col, sx, sy, sz, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, opt) { const m = new THREE.Mesh(geo, mat(col, opt)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = !(opt && opt.glow); parent.add(m); return m; }
 // barra entre dois pontos (patas, lanças)
@@ -24,18 +25,24 @@ const EYE = '#ff5a46';
 export function humanoid(o = {}) {
   const g = new THREE.Group(), s = o.scale || 1, th = o.thin || 1, al = o.arm || 1, ll = o.leg || 1, skin = o.skin || '#c8a288', shirt = o.shirt || '#5a3a34', pants = o.pants || '#3a3026', hair = o.hair || '#3a2a22';
   const body = pivot(g, 0, 0, 0), hipY = .5 * s * ll;
-  const legs = [-1, 1].map(k => { const p = pivot(body, 0, hipY, k * .085 * s * th); part(p, P_BOXC(), pants, .11 * s * th, .5 * s * ll, .12 * s, 0, -.25 * s * ll); part(p, P_BOXC(), o.boot || '#2a2420', .14 * s, .06 * s, .12 * s, .02 * s, -.5 * s * ll + .03 * s); return p; });
+  // pernas afinando até o tornozelo, bota com bico
+  const legs = [-1, 1].map(k => { const p = pivot(body, 0, hipY, k * .082 * s * th); part(p, P_CYLT(6, 1.4), pants, .045 * s * th, .5 * s * ll, .05 * s, 0, -.5 * s * ll); part(p, P_BOXC(), o.boot || '#2a2420', .15 * s, .06 * s, .1 * s, .025 * s, -.5 * s * ll + .03 * s); return p; });
   const torso = pivot(body, 0, hipY, 0); if (o.hunch) torso.rotation.z = -o.hunch;
-  part(torso, P_BOXC(), shirt, .18 * s, .42 * s, .32 * s * th, 0, .21 * s);
+  // tronco: cintura fina, ombros largos, pescoço
+  part(torso, P_CYLT(7, 1.3), shirt, .085 * s, .42 * s, .125 * s * th, 0, 0); part(torso, P_ICO(1), shirt, .09 * s, .06 * s, .16 * s * th, 0, .41 * s);
+  part(torso, P_CYL(6), skin, .04 * s, .07 * s, .04 * s, 0, .43 * s); part(torso, P_CYLT(7, .9), pants, .088 * s, .07 * s, .118 * s * th, 0, -.02 * s);
   if (o.armor) part(torso, P_BOXC(), o.armor, .2 * s, .3 * s, .34 * s * th, 0, .24 * s);
   if (o.growth) part(torso, P_ICO(1), PAL.flesh, .14 * s, .12 * s, .14 * s, .02, .36 * s, .14 * s);
-  const arms = [-1, 1].map(k => { const p = pivot(torso, 0, .4 * s, k * .2 * s * th); part(p, P_BOXC(), shirt, .09 * s, .2 * s, .09 * s, 0, -.1 * s); part(p, P_BOXC(), o.armSkin || skin, .08 * s, .24 * s * al, .08 * s, 0, -.2 * s - .12 * s * al); part(p, P_ICO(), o.armSkin || skin, .05 * s, .05 * s, .05 * s, 0, -.2 * s - .25 * s * al); return p; });
+  const arms = [-1, 1].map(k => { const p = pivot(torso, 0, .4 * s, k * .19 * s * th); part(p, P_ICO(1), shirt, .055 * s, .055 * s, .055 * s, 0, -.01 * s); part(p, P_CYLT(6, 1.25), shirt, .042 * s, .21 * s, .042 * s, 0, -.21 * s); part(p, P_CYLT(6, 1.2), o.armSkin || skin, .03 * s, .24 * s * al, .03 * s, 0, -.2 * s - .24 * s * al); part(p, P_ICO(1), o.armSkin || skin, .04 * s, .05 * s, .035 * s, 0, -.2 * s - .26 * s * al); return p; });
   const head = pivot(torso, 0, .44 * s, 0);
-  part(head, P_BOXC(), skin, .21 * s, .23 * s, .2 * s, 0, .12 * s);
+  // cabeça arredondada com queixo e nariz
+  part(head, P_ICO(1), skin, .1 * s, .125 * s, .095 * s, .005 * s, .13 * s); part(head, P_ICO(1), skin, .07 * s, .06 * s, .07 * s, .03 * s, .05 * s);
+  if (!o.mask && !o.faceless) part(head, P_BOXC(), skin, .03 * s, .045 * s, .025 * s, .1 * s, .12 * s);
   if (o.mask) { part(head, P_BOXC(), o.mask, .05 * s, .26 * s, .22 * s, .11 * s, .13 * s); part(head, P_BOXC(), '#1a0a10', .02 * s, .04 * s, .04 * s, .135 * s, .16 * s, .05 * s); part(head, P_BOXC(), '#1a0a10', .02 * s, .04 * s, .04 * s, .135 * s, .16 * s, -.05 * s); }
-  else if (!o.faceless) { const ec = o.eyes || '#1a1418', glow = !!o.eyesGlow; part(head, P_BOXC(), ec, .02 * s, .03 * s, .035 * s, .106 * s, .15 * s, .05 * s, 0, 0, 0, glow ? { glow: true } : null); part(head, P_BOXC(), ec, .02 * s, .03 * s, .035 * s, .106 * s, .15 * s, -.05 * s, 0, 0, 0, glow ? { glow: true } : null); }
-  if (o.style !== 'raspado' && !o.mask) { part(head, P_BOXC(), hair, .23 * s, .06 * s, .22 * s, -.01 * s, .25 * s); if (o.style === 'longo') part(head, P_BOXC(), hair, .06 * s, .22 * s, .22 * s, -.1 * s, .12 * s); }
-  if (o.style === 'bone' || o.hat) { part(head, P_BOXC(), o.hat || '#3a5a8a', .24 * s, .06 * s, .23 * s, 0, .27 * s); part(head, P_BOXC(), o.hat || '#3a5a8a', .12 * s, .02 * s, .2 * s, .14 * s, .25 * s); }
+  else if (!o.faceless) { const ec = o.eyes || '#1a1418', glow = !!o.eyesGlow; part(head, P_ICO(), ec, .012 * s, .016 * s, .02 * s, .1 * s, .155 * s, .04 * s, 0, 0, 0, glow ? { glow: true } : null); part(head, P_ICO(), ec, .012 * s, .016 * s, .02 * s, .1 * s, .155 * s, -.04 * s, 0, 0, 0, glow ? { glow: true } : null); }
+  // cabelo em calota (fica atrás e em cima, o rosto continua à mostra)
+  if (o.style !== 'raspado' && !o.mask) { part(head, P_ICO(1), hair, .105 * s, .1 * s, .104 * s, -.018 * s, .18 * s); if (o.style === 'longo') part(head, P_CYLT(6, 1.1), hair, .06 * s, .24 * s, .1 * s, -.07 * s, -.02 * s); }
+  if (o.style === 'bone' || o.hat) { const hc = o.hat || '#3a5a8a'; part(head, P_ICO(1), hc, .114 * s, .08 * s, .112 * s, -.005 * s, .215 * s); part(head, P_BOXC(), hc, .11 * s, .014 * s, .16 * s, .1 * s, .205 * s, 0, 0, -.12); }
   if (o.feathers) for (let i = 0; i < 4; i++) part(head, P_CONE(3), ['#c83a3a', '#e8e0d0', '#2a2a30', '#c8a446'][i], .03 * s, .25 * s, .02 * s, -.05 * s, .3 * s, (i - 1.5) * .05 * s, 0, 0, (i - 1.5) * .3);
   if (o.spear) { rodMesh(arms[1], -.35 * s, -.45 * s, 0, .95 * s, -.45 * s, 0, .02, '#6e5238'); part(arms[1], P_OCT(), '#8a8070', .04, .03, .02, 1.0 * s, -.45 * s, 0, 0, 0, Math.PI / 2); }
   return { g, body, legs, arms, head, torso, h: (hipY + .9 * s), kind: 'biped', hunch: o.hunch || 0 };
